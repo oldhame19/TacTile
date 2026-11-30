@@ -13,6 +13,9 @@ public class TileSpawner : MonoBehaviour
     [SerializeField] private float playerOneZ = -5.5f;
     [SerializeField] private float playerTwoZ = 5.5f;
 
+    public const float BenchBoardOffset = 3.3f;
+    public float TileSpacing => tileSpacing;
+
     private void Start()
     {
         SpawnPlayerTiles();
@@ -20,14 +23,16 @@ public class TileSpawner : MonoBehaviour
 
     private void SpawnPlayerTiles()
     {
-        if (balanceConfig == null)
+        GameBalanceConfig config = GameConfigManager.GetActiveConfig(balanceConfig);
+
+        if (config == null)
         {
             Debug.LogError("[TileSpawner] GameBalanceConfig is not assigned!", this);
             DisableGameDriver();
             return;
         }
 
-        if (!balanceConfig.ValidateConfig(out string errorMessage))
+        if (!config.ValidateConfig(out string errorMessage))
         {
             Debug.LogError(
                 $"[TileSpawner] GameBalanceConfig validation failed: {errorMessage}. Aborting tile spawning.",
@@ -58,16 +63,23 @@ public class TileSpawner : MonoBehaviour
             return;
         }
 
+        // Dynamically compute bench positions so they scale cleanly with boardSize
+        // Preserves +/-7.3 bench Z for the default 5x5 board (extent 4.0 + 3.3).
+        float boardExtentZ = ((config.boardSize - 1) * 2f) / 2f;
+        float benchZ = boardExtentZ + BenchBoardOffset;
+        playerOneZ = -benchZ;
+        playerTwoZ = benchZ;
+
         List<GameObject> currentSpawnedTiles = new List<GameObject>();
 
-        if (!SpawnTileRow(playerOneZ, PlayerId.Player1, "Player1", currentSpawnedTiles))
+        if (!SpawnTileRow(playerOneZ, PlayerId.Player1, "Player1", currentSpawnedTiles, config))
         {
             CleanupSpawnedTiles(currentSpawnedTiles);
             DisableGameDriver();
             return;
         }
 
-        if (!SpawnTileRow(playerTwoZ, PlayerId.Player2, "Player2", currentSpawnedTiles))
+        if (!SpawnTileRow(playerTwoZ, PlayerId.Player2, "Player2", currentSpawnedTiles, config))
         {
             CleanupSpawnedTiles(currentSpawnedTiles);
             DisableGameDriver();
@@ -79,15 +91,16 @@ public class TileSpawner : MonoBehaviour
         float zPosition,
         PlayerId owner,
         string playerName,
-        List<GameObject> currentSpawnedTiles)
+        List<GameObject> currentSpawnedTiles,
+        GameBalanceConfig config)
     {
         float startX =
-            -((balanceConfig.tilesPerPlayer - 1) * tileSpacing) / 2f;
+            -((config.tilesPerPlayer - 1) * tileSpacing) / 2f;
 
         // Give each player a balanced distribution of colors.
-        List<TickColor> colors = CreateBalancedColors();
+        List<TickColor> colors = CreateBalancedColors(config);
 
-        for (int i = 0; i < balanceConfig.tilesPerPlayer; i++)
+        for (int i = 0; i < config.tilesPerPlayer; i++)
         {
             float xPosition = startX + i * tileSpacing;
 
@@ -119,7 +132,7 @@ public class TileSpawner : MonoBehaviour
                 return false;
             }
 
-            if (!tileGenerator.InitializeTickColor(colors[i], balanceConfig))
+            if (!tileGenerator.InitializeTickColor(colors[i], config))
             {
                 Debug.LogError(
                     $"[TileSpawner] Tile initialization failed for {tile.name}. Aborting tile spawning.",
@@ -170,14 +183,14 @@ public class TileSpawner : MonoBehaviour
         }
     }
 
-    private List<TickColor> CreateBalancedColors()
+    private List<TickColor> CreateBalancedColors(GameBalanceConfig config)
     {
         List<TickColor> colors = new List<TickColor>();
 
         // Rotate the starting color so the distribution can vary.
         int startingColor = Random.Range(0, 3);
 
-        for (int i = 0; i < balanceConfig.tilesPerPlayer; i++)
+        for (int i = 0; i < config.tilesPerPlayer; i++)
         {
             TickColor color = (TickColor)(
                 (i + startingColor) % 3

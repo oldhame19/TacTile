@@ -17,12 +17,19 @@ public class MainMenuUI : MonoBehaviour
     [SerializeField] private GameObject menuContainer;
     [SerializeField] private GameObject rulesPanel;
     [SerializeField] private Button rulesBackButton;
+    [SerializeField] private GameObject settingsPanel;
+    [SerializeField] private Button settingsBackButton;
 
     private void Start()
     {
         if (rulesPanel != null)
         {
             rulesPanel.SetActive(false);
+        }
+
+        if (settingsPanel != null)
+        {
+            settingsPanel.SetActive(false);
         }
 
         if (menuContainer != null)
@@ -82,6 +89,16 @@ public class MainMenuUI : MonoBehaviour
         {
             Debug.LogWarning("[MainMenuUI] Rules back button reference is not assigned.", this);
         }
+
+        if (settingsBackButton != null)
+        {
+            settingsBackButton.onClick.RemoveListener(OnSettingsBackClicked);
+            settingsBackButton.onClick.AddListener(OnSettingsBackClicked);
+        }
+        else
+        {
+            Debug.LogWarning("[MainMenuUI] Settings back button reference is not assigned.", this);
+        }
     }
 
     private void OnDisable()
@@ -109,6 +126,11 @@ public class MainMenuUI : MonoBehaviour
         if (rulesBackButton != null)
         {
             rulesBackButton.onClick.RemoveListener(OnRulesBackClicked);
+        }
+
+        if (settingsBackButton != null)
+        {
+            settingsBackButton.onClick.RemoveListener(OnSettingsBackClicked);
         }
     }
 
@@ -152,7 +174,28 @@ public class MainMenuUI : MonoBehaviour
 
     private void OnSettingsClicked()
     {
-        Debug.Log("[MainMenuUI] Settings screen will be implemented in Milestone 4.3.");
+        if (menuContainer != null)
+        {
+            menuContainer.SetActive(false);
+        }
+
+        if (settingsPanel != null)
+        {
+            settingsPanel.SetActive(true);
+        }
+    }
+
+    public void OnSettingsBackClicked()
+    {
+        if (settingsPanel != null)
+        {
+            settingsPanel.SetActive(false);
+        }
+
+        if (menuContainer != null)
+        {
+            menuContainer.SetActive(true);
+        }
     }
 
     private void OnQuitClicked()

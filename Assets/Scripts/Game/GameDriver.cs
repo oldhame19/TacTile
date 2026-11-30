@@ -38,6 +38,7 @@ public class GameDriver : MonoBehaviour
 
     private void InitializeGame()
     {
+        GameConfigManager.GetActiveConfig(balanceConfig);
         state = new GameState();
 
         BoardSpace[] spaces = FindObjectsOfType<BoardSpace>();
@@ -371,12 +372,19 @@ public class GameDriver : MonoBehaviour
             return baseStrength;
         }
 
+        GameBalanceConfig activeConfig = GameConfigManager.GetActiveConfig(balanceConfig);
+        if (activeConfig == null)
+        {
+            Debug.LogError("[GameDriver] GameBalanceConfig is not assigned.", this);
+            return baseStrength;
+        }
+
         BoostType boost = currentSpace.Boost;
 
         // The neutral center boost applies to every tick color.
         if (boost == BoostType.Neutral)
         {
-            return baseStrength + balanceConfig.neutralBoostBonus;
+            return baseStrength + activeConfig.neutralBoostBonus;
         }
 
         // Colored boosts apply only to matching tile tick colors.
@@ -391,7 +399,7 @@ public class GameDriver : MonoBehaviour
              generator.TileTickColor == TickColor.Yellow);
 
         return matchingColor
-            ? baseStrength + balanceConfig.matchingColorBoostBonus
+            ? baseStrength + activeConfig.matchingColorBoostBonus
             : baseStrength;
     }
 
