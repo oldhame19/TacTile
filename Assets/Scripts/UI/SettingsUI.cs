@@ -9,17 +9,27 @@ public class SettingsUI : MonoBehaviour
     [Header("Default Configuration Asset")]
     [SerializeField] private GameBalanceConfig defaultConfigAsset;
 
+    [Header("Game Mode & AI Difficulty")]
+    [SerializeField] private Button localMultiplayerButton;
+    [SerializeField] private Button playerVsAIButton;
+    [SerializeField] private Button easyDifficultyButton;
+    [SerializeField] private Button mediumDifficultyButton;
+    [SerializeField] private Button hardDifficultyButton;
+    [SerializeField] private CanvasGroup aiDifficultyRowCanvasGroup;
+
     [Header("Board Size Selection")]
     [SerializeField] private Button boardSize3x3Button;
     [SerializeField] private Button boardSize5x5Button;
     [SerializeField] private TextMeshProUGUI boardSizeValueText;
     [SerializeField] private TextMeshProUGUI configSummaryText;
 
-    [Header("Board Size Selection Colors")]
+    [Header("Selection Colors")]
     [SerializeField] private Color selectedButtonColor = new Color(1f, 0.8f, 0.2f, 1f);
     [SerializeField] private Color unselectedButtonColor = new Color(0.22f, 0.26f, 0.32f, 1f);
+    [SerializeField] private Color disabledButtonColor = new Color(0.16f, 0.18f, 0.22f, 0.55f);
     [SerializeField] private Color selectedButtonTextColor = new Color(0.08f, 0.09f, 0.12f, 1f);
     [SerializeField] private Color unselectedButtonTextColor = Color.white;
+    [SerializeField] private Color disabledButtonTextColor = new Color(0.6f, 0.63f, 0.68f, 0.7f);
 
     // Preserved references for hidden setting rows so additional settings can be reintroduced later.
     [Header("Hidden Legacy Setting References")]
@@ -65,6 +75,8 @@ public class SettingsUI : MonoBehaviour
         new List<(Button button, UnityAction action)>();
 
     // Temporary working state
+    private GameMode workingGameMode;
+    private AIDifficulty workingAIDifficulty;
     private int workingBoardSize;
     private int workingBoostsPerColor;
     private int workingTilesPerPlayer;
@@ -102,6 +114,8 @@ public class SettingsUI : MonoBehaviour
         GameBalanceConfig active = GameConfigManager.GetActiveConfig(defaultConfigAsset);
         if (active != null)
         {
+            workingGameMode = active.gameMode;
+            workingAIDifficulty = active.aiDifficulty;
             ApplyBoardSizePresetToWorking(active.boardSize);
             workingMinSide = active.minimumSideStrength;
             workingMaxSide = active.maximumSideStrength;
@@ -113,6 +127,8 @@ public class SettingsUI : MonoBehaviour
         else
         {
             // Factory defaults fallback
+            workingGameMode = GameMode.LocalMultiplayer;
+            workingAIDifficulty = AIDifficulty.Easy;
             ApplyBoardSizePresetToWorking(5);
             workingMinSide = 0;
             workingMaxSide = 4;
@@ -126,6 +142,13 @@ public class SettingsUI : MonoBehaviour
     private void AddButtonListeners()
     {
         RemoveButtonListeners();
+
+        RegisterButton(localMultiplayerButton, () => SelectGameMode(GameMode.LocalMultiplayer));
+        RegisterButton(playerVsAIButton, () => SelectGameMode(GameMode.PlayerVsAI));
+
+        RegisterButton(easyDifficultyButton, () => SelectAIDifficulty(AIDifficulty.Easy));
+        RegisterButton(mediumDifficultyButton, () => SelectAIDifficulty(AIDifficulty.Medium));
+        RegisterButton(hardDifficultyButton, () => SelectAIDifficulty(AIDifficulty.Hard));
 
         RegisterButton(boardSize3x3Button, () => SelectBoardSize(3));
         RegisterButton(boardSize5x5Button, () => SelectBoardSize(5));
@@ -157,6 +180,25 @@ public class SettingsUI : MonoBehaviour
         }
 
         registeredListeners.Clear();
+    }
+
+    private void SelectGameMode(GameMode gameMode)
+    {
+        workingGameMode = gameMode;
+        UpdateAllValueDisplays();
+        ValidateAndRefreshUI();
+    }
+
+    private void SelectAIDifficulty(AIDifficulty difficulty)
+    {
+        if (workingGameMode != GameMode.PlayerVsAI)
+        {
+            return;
+        }
+
+        workingAIDifficulty = difficulty;
+        UpdateAllValueDisplays();
+        ValidateAndRefreshUI();
     }
 
     private void SelectBoardSize(int boardSize)
@@ -208,33 +250,59 @@ public class SettingsUI : MonoBehaviour
             boardSizeValueText.text = $"{workingBoardSize}x{workingBoardSize}";
         }
 
+        bool isPlayerVsAI = workingGameMode == GameMode.PlayerVsAI;
+
         if (configSummaryText != null)
         {
             string boostWord = workingBoostsPerColor == 1 ? "boost" : "boosts";
+            string modeLabel = isPlayerVsAI
+                ? $"Player vs AI ({workingAIDifficulty})"
+                : "Local Multiplayer";
+
             configSummaryText.text =
-                $"{workingBoardSize}x{workingBoardSize}: {workingTilesPerPlayer} tiles per player, {workingBoostsPerColor} {boostWord} per color.";
+                $"{modeLabel} — {workingBoardSize}x{workingBoardSize}: {workingTilesPerPlayer} tiles per player, {workingBoostsPerColor} {boostWord} per color.";
         }
 
-        UpdateBoardSizeButtonVisual(boardSize3x3Button, workingBoardSize == 3);
-        UpdateBoardSizeButtonVisual(boardSize5x5Button, workingBoardSize == 5);
+        UpdateChoiceButtonVisual(localMultiplayerButton, workingGameMode == GameMode.LocalMultiplayer, true);
+        UpdateChoiceButtonVisual(playerVsAIButton, isPlayerVsAI, true);
+
+        if (aiDifficultyRowCanvasGroup != null)
+        {
+            aiDifficultyRowCanvasGroup.alpha = isPlayerVsAI ? 1f : 0.45f;
+            aiDifficultyRowCanvasGroup.interactable = isPlayerVsAI;
+            aiDifficultyRowCanvasGroup.blocksRaycasts = isPlayerVsAI;
+        }
+
+        UpdateChoiceButtonVisual(easyDifficultyButton, workingAIDifficulty == AIDifficulty.Easy, isPlayerVsAI);
+        UpdateChoiceButtonVisual(mediumDifficultyButton, workingAIDifficulty == AIDifficulty.Medium, isPlayerVsAI);
+        UpdateChoiceButtonVisual(hardDifficultyButton, workingAIDifficulty == AIDifficulty.Hard, isPlayerVsAI);
+
+        UpdateChoiceButtonVisual(boardSize3x3Button, workingBoardSize == 3, true);
+        UpdateChoiceButtonVisual(boardSize5x5Button, workingBoardSize == 5, true);
     }
 
-    private void UpdateBoardSizeButtonVisual(Button button, bool isSelected)
+    private void UpdateChoiceButtonVisual(Button button, bool isSelected, bool isEnabled)
     {
         if (button == null)
         {
             return;
         }
 
+        button.interactable = isEnabled;
+
         if (button.targetGraphic != null)
         {
-            button.targetGraphic.color = isSelected ? selectedButtonColor : unselectedButtonColor;
+            button.targetGraphic.color = !isEnabled
+                ? disabledButtonColor
+                : (isSelected ? selectedButtonColor : unselectedButtonColor);
         }
 
         TextMeshProUGUI label = button.GetComponentInChildren<TextMeshProUGUI>();
         if (label != null)
         {
-            label.color = isSelected ? selectedButtonTextColor : unselectedButtonTextColor;
+            label.color = !isEnabled
+                ? disabledButtonTextColor
+                : (isSelected ? selectedButtonTextColor : unselectedButtonTextColor);
         }
     }
 
@@ -321,6 +389,8 @@ public class SettingsUI : MonoBehaviour
         }
 
         bool applied = GameConfigManager.ApplyConfig(
+            workingGameMode,
+            workingAIDifficulty,
             workingBoardSize,
             workingBoostsPerColor,
             workingTilesPerPlayer,
@@ -355,6 +425,8 @@ public class SettingsUI : MonoBehaviour
 
         if (def != null)
         {
+            workingGameMode = def.gameMode;
+            workingAIDifficulty = def.aiDifficulty;
             ApplyBoardSizePresetToWorking(def.boardSize);
             workingMinSide = def.minimumSideStrength;
             workingMaxSide = def.maximumSideStrength;
@@ -365,6 +437,8 @@ public class SettingsUI : MonoBehaviour
         }
         else
         {
+            workingGameMode = GameMode.LocalMultiplayer;
+            workingAIDifficulty = AIDifficulty.Easy;
             ApplyBoardSizePresetToWorking(5);
             workingMinSide = 0;
             workingMaxSide = 4;

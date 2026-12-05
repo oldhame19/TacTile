@@ -1,12 +1,51 @@
 
 using UnityEngine;
 
+public enum GameMode
+{
+    LocalMultiplayer,
+    PlayerVsAI
+}
+
+public enum AIDifficulty
+{
+    Easy,
+    Medium,
+    Hard
+}
+
 [CreateAssetMenu(
     fileName = "GameBalanceConfig",
     menuName = "TacTile/Game Balance Config"
 )]
 public class GameBalanceConfig : ScriptableObject
 {
+    [Header("Game Mode & AI Settings")]
+    public GameMode gameMode = GameMode.LocalMultiplayer;
+
+    public AIDifficulty aiDifficulty = AIDifficulty.Easy;
+
+    [Min(0f)]
+    public float aiThinkDelaySeconds = 0.6f;
+
+    [Range(1, 6)]
+    public int hardSearchDepth3x3 = 4;
+
+    [Range(1, 5)]
+    public int hardSearchDepth5x5 = 3;
+
+    [Tooltip("Max top-ordered candidate moves per ply for Hard AI on 3x3 (0 = unlimited).")]
+    [Min(0)]
+    public int hardCandidateMoveLimit3x3 = 0;
+
+    [Tooltip("Max top-ordered candidate moves per ply for Hard AI on 5x5 (0 = unlimited).")]
+    [Min(0)]
+    public int hardCandidateMoveLimit5x5 = 24;
+
+    [Tooltip("Maximum thinking time in milliseconds for Hard AI search before returning best move found so far.")]
+    [Min(100)]
+    public int hardMaxSearchMilliseconds = 1500;
+
     [Header("Board Settings")]
     [Min(3)]
     public int boardSize = 5;
@@ -60,6 +99,20 @@ public class GameBalanceConfig : ScriptableObject
                 tilesPerPlayer = 0;
                 return false;
         }
+    }
+
+    public int GetHardSearchDepth(int targetBoardSize)
+    {
+        return targetBoardSize <= 3
+            ? Mathf.Clamp(hardSearchDepth3x3, 1, 6)
+            : Mathf.Clamp(hardSearchDepth5x5, 1, 5);
+    }
+
+    public int GetHardCandidateMoveLimit(int targetBoardSize)
+    {
+        return targetBoardSize <= 3
+            ? Mathf.Max(0, hardCandidateMoveLimit3x3)
+            : Mathf.Max(0, hardCandidateMoveLimit5x5);
     }
 
     public bool ValidateConfig(out string errorMessage)

@@ -99,6 +99,42 @@ public static class GameConfigManager
         return true;
     }
 
+    public static bool ApplyConfig(
+        GameMode gameMode,
+        AIDifficulty aiDifficulty,
+        int boardSize,
+        int boostsPerColor,
+        int tilesPerPlayer,
+        int minimumSideStrength,
+        int maximumSideStrength,
+        int minimumTotalTicks,
+        int maximumTotalTicks,
+        int neutralBoostBonus,
+        int matchingColorBoostBonus,
+        out string errorMessage)
+    {
+        if (!ApplyConfig(
+            boardSize,
+            boostsPerColor,
+            tilesPerPlayer,
+            minimumSideStrength,
+            maximumSideStrength,
+            minimumTotalTicks,
+            maximumTotalTicks,
+            neutralBoostBonus,
+            matchingColorBoostBonus,
+            out errorMessage))
+        {
+            return false;
+        }
+
+        activeConfig.gameMode = gameMode;
+        activeConfig.aiDifficulty = aiDifficulty;
+
+        Debug.Log($"[GameConfigManager] Mode settings applied: GameMode={gameMode}, AIDifficulty={aiDifficulty}");
+        return true;
+    }
+
     public static bool ApplyBoardSizePreset(int boardSize, out string errorMessage)
     {
         if (!GameBalanceConfig.TryGetBoardPreset(boardSize, out int boostsPerColor, out int tilesPerPlayer))
@@ -137,6 +173,14 @@ public static class GameConfigManager
             return;
         }
 
+        activeConfig.gameMode = defaultConfig.gameMode;
+        activeConfig.aiDifficulty = defaultConfig.aiDifficulty;
+        activeConfig.aiThinkDelaySeconds = defaultConfig.aiThinkDelaySeconds;
+        activeConfig.hardSearchDepth3x3 = defaultConfig.hardSearchDepth3x3;
+        activeConfig.hardSearchDepth5x5 = defaultConfig.hardSearchDepth5x5;
+        activeConfig.hardCandidateMoveLimit3x3 = defaultConfig.hardCandidateMoveLimit3x3;
+        activeConfig.hardCandidateMoveLimit5x5 = defaultConfig.hardCandidateMoveLimit5x5;
+        activeConfig.hardMaxSearchMilliseconds = defaultConfig.hardMaxSearchMilliseconds;
         activeConfig.boardSize = defaultConfig.boardSize;
         activeConfig.boostsPerColor = defaultConfig.boostsPerColor;
         activeConfig.tilesPerPlayer = defaultConfig.tilesPerPlayer;
