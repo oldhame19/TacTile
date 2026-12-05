@@ -99,6 +99,36 @@ public static class GameConfigManager
         return true;
     }
 
+    public static bool ApplyBoardSizePreset(int boardSize, out string errorMessage)
+    {
+        if (!GameBalanceConfig.TryGetBoardPreset(boardSize, out int boostsPerColor, out int tilesPerPlayer))
+        {
+            errorMessage = $"Unsupported board size: {boardSize}. Supported sizes are 3x3 and 5x5.";
+            return false;
+        }
+
+        GameBalanceConfig source = activeConfig != null ? activeConfig : defaultConfig;
+        int minSide = source != null ? source.minimumSideStrength : 0;
+        int maxSide = source != null ? source.maximumSideStrength : 4;
+        int minTotal = source != null ? source.minimumTotalTicks : 7;
+        int maxTotal = source != null ? source.maximumTotalTicks : 9;
+        int neutralBonus = source != null ? source.neutralBoostBonus : 1;
+        int colorBonus = source != null ? source.matchingColorBoostBonus : 1;
+
+        return ApplyConfig(
+            boardSize,
+            boostsPerColor,
+            tilesPerPlayer,
+            minSide,
+            maxSide,
+            minTotal,
+            maxTotal,
+            neutralBonus,
+            colorBonus,
+            out errorMessage
+        );
+    }
+
     public static void ResetToDefaults()
     {
         if (defaultConfig == null || activeConfig == null)

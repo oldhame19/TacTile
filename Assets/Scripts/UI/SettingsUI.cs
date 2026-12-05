@@ -9,21 +9,28 @@ public class SettingsUI : MonoBehaviour
     [Header("Default Configuration Asset")]
     [SerializeField] private GameBalanceConfig defaultConfigAsset;
 
-    [Header("Board Settings Steppers")]
-    [SerializeField] private Button boardSizeMinusButton;
-    [SerializeField] private Button boardSizePlusButton;
+    [Header("Board Size Selection")]
+    [SerializeField] private Button boardSize3x3Button;
+    [SerializeField] private Button boardSize5x5Button;
     [SerializeField] private TextMeshProUGUI boardSizeValueText;
+    [SerializeField] private TextMeshProUGUI configSummaryText;
 
+    [Header("Board Size Selection Colors")]
+    [SerializeField] private Color selectedButtonColor = new Color(1f, 0.8f, 0.2f, 1f);
+    [SerializeField] private Color unselectedButtonColor = new Color(0.22f, 0.26f, 0.32f, 1f);
+    [SerializeField] private Color selectedButtonTextColor = new Color(0.08f, 0.09f, 0.12f, 1f);
+    [SerializeField] private Color unselectedButtonTextColor = Color.white;
+
+    // Preserved references for hidden setting rows so additional settings can be reintroduced later.
+    [Header("Hidden Legacy Setting References")]
     [SerializeField] private Button boostsPerColorMinusButton;
     [SerializeField] private Button boostsPerColorPlusButton;
     [SerializeField] private TextMeshProUGUI boostsPerColorValueText;
 
-    [Header("Player Settings Steppers")]
     [SerializeField] private Button tilesPerPlayerMinusButton;
     [SerializeField] private Button tilesPerPlayerPlusButton;
     [SerializeField] private TextMeshProUGUI tilesPerPlayerValueText;
 
-    [Header("Tile Strength Steppers")]
     [SerializeField] private Button minSideMinusButton;
     [SerializeField] private Button minSidePlusButton;
     [SerializeField] private TextMeshProUGUI minSideValueText;
@@ -40,7 +47,6 @@ public class SettingsUI : MonoBehaviour
     [SerializeField] private Button maxTotalPlusButton;
     [SerializeField] private TextMeshProUGUI maxTotalValueText;
 
-    [Header("Boost Strength Steppers")]
     [SerializeField] private Button neutralBoostMinusButton;
     [SerializeField] private Button neutralBoostPlusButton;
     [SerializeField] private TextMeshProUGUI neutralBoostValueText;
@@ -96,9 +102,7 @@ public class SettingsUI : MonoBehaviour
         GameBalanceConfig active = GameConfigManager.GetActiveConfig(defaultConfigAsset);
         if (active != null)
         {
-            workingBoardSize = active.boardSize;
-            workingBoostsPerColor = active.boostsPerColor;
-            workingTilesPerPlayer = active.tilesPerPlayer;
+            ApplyBoardSizePresetToWorking(active.boardSize);
             workingMinSide = active.minimumSideStrength;
             workingMaxSide = active.maximumSideStrength;
             workingMinTotal = active.minimumTotalTicks;
@@ -109,9 +113,7 @@ public class SettingsUI : MonoBehaviour
         else
         {
             // Factory defaults fallback
-            workingBoardSize = 5;
-            workingBoostsPerColor = 2;
-            workingTilesPerPlayer = 13;
+            ApplyBoardSizePresetToWorking(5);
             workingMinSide = 0;
             workingMaxSide = 4;
             workingMinTotal = 7;
@@ -125,32 +127,8 @@ public class SettingsUI : MonoBehaviour
     {
         RemoveButtonListeners();
 
-        RegisterButton(boardSizeMinusButton, () => AdjustBoardSize(-2));
-        RegisterButton(boardSizePlusButton, () => AdjustBoardSize(+2));
-
-        RegisterButton(boostsPerColorMinusButton, () => AdjustBoostsPerColor(-1));
-        RegisterButton(boostsPerColorPlusButton, () => AdjustBoostsPerColor(+1));
-
-        RegisterButton(tilesPerPlayerMinusButton, () => AdjustTilesPerPlayer(-1));
-        RegisterButton(tilesPerPlayerPlusButton, () => AdjustTilesPerPlayer(+1));
-
-        RegisterButton(minSideMinusButton, () => AdjustMinSide(-1));
-        RegisterButton(minSidePlusButton, () => AdjustMinSide(+1));
-
-        RegisterButton(maxSideMinusButton, () => AdjustMaxSide(-1));
-        RegisterButton(maxSidePlusButton, () => AdjustMaxSide(+1));
-
-        RegisterButton(minTotalMinusButton, () => AdjustMinTotal(-1));
-        RegisterButton(minTotalPlusButton, () => AdjustMinTotal(+1));
-
-        RegisterButton(maxTotalMinusButton, () => AdjustMaxTotal(-1));
-        RegisterButton(maxTotalPlusButton, () => AdjustMaxTotal(+1));
-
-        RegisterButton(neutralBoostMinusButton, () => AdjustNeutralBoost(-1));
-        RegisterButton(neutralBoostPlusButton, () => AdjustNeutralBoost(+1));
-
-        RegisterButton(colorBoostMinusButton, () => AdjustColorBoost(-1));
-        RegisterButton(colorBoostPlusButton, () => AdjustColorBoost(+1));
+        RegisterButton(boardSize3x3Button, () => SelectBoardSize(3));
+        RegisterButton(boardSize5x5Button, () => SelectBoardSize(5));
 
         RegisterButton(applyButton, OnApplyClicked);
         RegisterButton(resetDefaultsButton, OnResetDefaultsClicked);
@@ -181,68 +159,33 @@ public class SettingsUI : MonoBehaviour
         registeredListeners.Clear();
     }
 
-    private void AdjustBoardSize(int delta)
+    private void SelectBoardSize(int boardSize)
     {
-        workingBoardSize = Mathf.Clamp(workingBoardSize + delta, 3, 9);
-        if (workingBoardSize % 2 == 0) workingBoardSize += 1;
-        UpdateBoardSizeDisplay();
+        ApplyBoardSizePresetToWorking(boardSize);
+        UpdateAllValueDisplays();
         ValidateAndRefreshUI();
     }
 
-    private void AdjustBoostsPerColor(int delta)
+    private void ApplyBoardSizePresetToWorking(int boardSize)
     {
-        workingBoostsPerColor = Mathf.Clamp(workingBoostsPerColor + delta, 0, 8);
-        UpdateBoostsPerColorDisplay();
-        ValidateAndRefreshUI();
-    }
+        int targetSize = GameBalanceConfig.TryGetBoardPreset(
+            boardSize,
+            out int boostsPerColor,
+            out int tilesPerPlayer)
+            ? boardSize
+            : 5;
 
-    private void AdjustTilesPerPlayer(int delta)
-    {
-        workingTilesPerPlayer = Mathf.Clamp(workingTilesPerPlayer + delta, 1, 15);
-        UpdateTilesPerPlayerDisplay();
-        ValidateAndRefreshUI();
-    }
+        if (targetSize != boardSize)
+        {
+            GameBalanceConfig.TryGetBoardPreset(
+                targetSize,
+                out boostsPerColor,
+                out tilesPerPlayer);
+        }
 
-    private void AdjustMinSide(int delta)
-    {
-        workingMinSide = Mathf.Clamp(workingMinSide + delta, 0, 4);
-        UpdateMinSideDisplay();
-        ValidateAndRefreshUI();
-    }
-
-    private void AdjustMaxSide(int delta)
-    {
-        workingMaxSide = Mathf.Clamp(workingMaxSide + delta, 0, 4);
-        UpdateMaxSideDisplay();
-        ValidateAndRefreshUI();
-    }
-
-    private void AdjustMinTotal(int delta)
-    {
-        workingMinTotal = Mathf.Clamp(workingMinTotal + delta, 0, 16);
-        UpdateMinTotalDisplay();
-        ValidateAndRefreshUI();
-    }
-
-    private void AdjustMaxTotal(int delta)
-    {
-        workingMaxTotal = Mathf.Clamp(workingMaxTotal + delta, 0, 16);
-        UpdateMaxTotalDisplay();
-        ValidateAndRefreshUI();
-    }
-
-    private void AdjustNeutralBoost(int delta)
-    {
-        workingNeutralBoost = Mathf.Clamp(workingNeutralBoost + delta, 0, 3);
-        UpdateNeutralBoostDisplay();
-        ValidateAndRefreshUI();
-    }
-
-    private void AdjustColorBoost(int delta)
-    {
-        workingColorBoost = Mathf.Clamp(workingColorBoost + delta, 0, 3);
-        UpdateColorBoostDisplay();
-        ValidateAndRefreshUI();
+        workingBoardSize = targetSize;
+        workingBoostsPerColor = boostsPerColor;
+        workingTilesPerPlayer = tilesPerPlayer;
     }
 
     private void UpdateAllValueDisplays()
@@ -260,7 +203,39 @@ public class SettingsUI : MonoBehaviour
 
     private void UpdateBoardSizeDisplay()
     {
-        if (boardSizeValueText != null) boardSizeValueText.text = $"{workingBoardSize}x{workingBoardSize}";
+        if (boardSizeValueText != null)
+        {
+            boardSizeValueText.text = $"{workingBoardSize}x{workingBoardSize}";
+        }
+
+        if (configSummaryText != null)
+        {
+            string boostWord = workingBoostsPerColor == 1 ? "boost" : "boosts";
+            configSummaryText.text =
+                $"{workingBoardSize}x{workingBoardSize}: {workingTilesPerPlayer} tiles per player, {workingBoostsPerColor} {boostWord} per color.";
+        }
+
+        UpdateBoardSizeButtonVisual(boardSize3x3Button, workingBoardSize == 3);
+        UpdateBoardSizeButtonVisual(boardSize5x5Button, workingBoardSize == 5);
+    }
+
+    private void UpdateBoardSizeButtonVisual(Button button, bool isSelected)
+    {
+        if (button == null)
+        {
+            return;
+        }
+
+        if (button.targetGraphic != null)
+        {
+            button.targetGraphic.color = isSelected ? selectedButtonColor : unselectedButtonColor;
+        }
+
+        TextMeshProUGUI label = button.GetComponentInChildren<TextMeshProUGUI>();
+        if (label != null)
+        {
+            label.color = isSelected ? selectedButtonTextColor : unselectedButtonTextColor;
+        }
     }
 
     private void UpdateBoostsPerColorDisplay()
@@ -380,9 +355,7 @@ public class SettingsUI : MonoBehaviour
 
         if (def != null)
         {
-            workingBoardSize = def.boardSize;
-            workingBoostsPerColor = def.boostsPerColor;
-            workingTilesPerPlayer = def.tilesPerPlayer;
+            ApplyBoardSizePresetToWorking(def.boardSize);
             workingMinSide = def.minimumSideStrength;
             workingMaxSide = def.maximumSideStrength;
             workingMinTotal = def.minimumTotalTicks;
@@ -392,9 +365,7 @@ public class SettingsUI : MonoBehaviour
         }
         else
         {
-            workingBoardSize = 5;
-            workingBoostsPerColor = 2;
-            workingTilesPerPlayer = 13;
+            ApplyBoardSizePresetToWorking(5);
             workingMinSide = 0;
             workingMaxSide = 4;
             workingMinTotal = 7;

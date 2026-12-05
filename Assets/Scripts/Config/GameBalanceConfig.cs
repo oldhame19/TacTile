@@ -38,6 +38,30 @@ public class GameBalanceConfig : ScriptableObject
     [Min(0)]
     public int matchingColorBoostBonus = 1;
 
+    public static bool TryGetBoardPreset(
+        int boardSize,
+        out int boostsPerColor,
+        out int tilesPerPlayer)
+    {
+        switch (boardSize)
+        {
+            case 3:
+                boostsPerColor = 1;
+                tilesPerPlayer = 5;
+                return true;
+
+            case 5:
+                boostsPerColor = 2;
+                tilesPerPlayer = 13;
+                return true;
+
+            default:
+                boostsPerColor = 0;
+                tilesPerPlayer = 0;
+                return false;
+        }
+    }
+
     public bool ValidateConfig(out string errorMessage)
     {
         return ValidateValues(
