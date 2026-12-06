@@ -12,6 +12,9 @@ public class ScoreboardUI : MonoBehaviour
     [SerializeField] private TMP_Text player2NameText;
     [SerializeField] private TMP_Text player2ScoreText;
 
+    [Header("AI Turn Status UI")]
+    [SerializeField] private TMP_Text turnStatusText;
+
     [Header("Active Player Highlight")]
     [SerializeField]
     private Color activePlayerColor =
@@ -146,6 +149,58 @@ public class ScoreboardUI : MonoBehaviour
 
             lastActivePlayer = state.CurrentPlayer;
             hasCachedActivePlayer = true;
+        }
+
+        UpdateModeAndTurnStatus(driver, state);
+    }
+
+    private void UpdateModeAndTurnStatus(GameDriver driver, GameState state)
+    {
+        bool isVsAI = driver != null && driver.ActiveGameMode == GameMode.PlayerVsAI;
+
+        if (player2NameText != null)
+        {
+            string expectedName = isVsAI ? "AI" : "Player 2";
+
+            if (player2NameText.text != expectedName)
+            {
+                player2NameText.text = expectedName;
+            }
+        }
+
+        if (turnStatusText == null)
+        {
+            return;
+        }
+
+        if (!isVsAI)
+        {
+            if (turnStatusText.gameObject.activeSelf)
+            {
+                turnStatusText.gameObject.SetActive(false);
+            }
+            return;
+        }
+
+        if (!turnStatusText.gameObject.activeSelf)
+        {
+            turnStatusText.gameObject.SetActive(true);
+        }
+
+        if (state.IsGameOver)
+        {
+            turnStatusText.text = "Match Complete";
+            turnStatusText.color = inactivePlayerColor;
+        }
+        else if (driver.IsAITurn || driver.IsAIThinking)
+        {
+            turnStatusText.text = "AI Thinking...";
+            turnStatusText.color = activePlayerColor;
+        }
+        else
+        {
+            turnStatusText.text = "Your Turn";
+            turnStatusText.color = inactivePlayerColor;
         }
     }
 

@@ -99,6 +99,72 @@ public static class GameConfigManager
         return true;
     }
 
+    public static bool ApplyConfig(
+        GameMode gameMode,
+        AIDifficulty aiDifficulty,
+        int boardSize,
+        int boostsPerColor,
+        int tilesPerPlayer,
+        int minimumSideStrength,
+        int maximumSideStrength,
+        int minimumTotalTicks,
+        int maximumTotalTicks,
+        int neutralBoostBonus,
+        int matchingColorBoostBonus,
+        out string errorMessage)
+    {
+        if (!ApplyConfig(
+            boardSize,
+            boostsPerColor,
+            tilesPerPlayer,
+            minimumSideStrength,
+            maximumSideStrength,
+            minimumTotalTicks,
+            maximumTotalTicks,
+            neutralBoostBonus,
+            matchingColorBoostBonus,
+            out errorMessage))
+        {
+            return false;
+        }
+
+        activeConfig.gameMode = gameMode;
+        activeConfig.aiDifficulty = aiDifficulty;
+
+        Debug.Log($"[GameConfigManager] Mode settings applied: GameMode={gameMode}, AIDifficulty={aiDifficulty}");
+        return true;
+    }
+
+    public static bool ApplyBoardSizePreset(int boardSize, out string errorMessage)
+    {
+        if (!GameBalanceConfig.TryGetBoardPreset(boardSize, out int boostsPerColor, out int tilesPerPlayer))
+        {
+            errorMessage = $"Unsupported board size: {boardSize}. Supported sizes are 3x3 and 5x5.";
+            return false;
+        }
+
+        GameBalanceConfig source = activeConfig != null ? activeConfig : defaultConfig;
+        int minSide = source != null ? source.minimumSideStrength : 0;
+        int maxSide = source != null ? source.maximumSideStrength : 4;
+        int minTotal = source != null ? source.minimumTotalTicks : 7;
+        int maxTotal = source != null ? source.maximumTotalTicks : 9;
+        int neutralBonus = source != null ? source.neutralBoostBonus : 1;
+        int colorBonus = source != null ? source.matchingColorBoostBonus : 1;
+
+        return ApplyConfig(
+            boardSize,
+            boostsPerColor,
+            tilesPerPlayer,
+            minSide,
+            maxSide,
+            minTotal,
+            maxTotal,
+            neutralBonus,
+            colorBonus,
+            out errorMessage
+        );
+    }
+
     public static void ResetToDefaults()
     {
         if (defaultConfig == null || activeConfig == null)
@@ -107,6 +173,14 @@ public static class GameConfigManager
             return;
         }
 
+        activeConfig.gameMode = defaultConfig.gameMode;
+        activeConfig.aiDifficulty = defaultConfig.aiDifficulty;
+        activeConfig.aiThinkDelaySeconds = defaultConfig.aiThinkDelaySeconds;
+        activeConfig.hardSearchDepth3x3 = defaultConfig.hardSearchDepth3x3;
+        activeConfig.hardSearchDepth5x5 = defaultConfig.hardSearchDepth5x5;
+        activeConfig.hardCandidateMoveLimit3x3 = defaultConfig.hardCandidateMoveLimit3x3;
+        activeConfig.hardCandidateMoveLimit5x5 = defaultConfig.hardCandidateMoveLimit5x5;
+        activeConfig.hardMaxSearchMilliseconds = defaultConfig.hardMaxSearchMilliseconds;
         activeConfig.boardSize = defaultConfig.boardSize;
         activeConfig.boostsPerColor = defaultConfig.boostsPerColor;
         activeConfig.tilesPerPlayer = defaultConfig.tilesPerPlayer;
