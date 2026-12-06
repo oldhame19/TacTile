@@ -7,6 +7,7 @@ public class BoardGenerator : MonoBehaviour
     [Header("Board Settings")]
     [SerializeField] private GameObject boardSquarePrefab;
     [SerializeField] private GameBalanceConfig balanceConfig;
+    [SerializeField] private Transform boardBase;
    
     [SerializeField] private float squareSpacing = 2f;
 
@@ -19,20 +20,22 @@ public class BoardGenerator : MonoBehaviour
 
     private void GenerateBoard()
     {
-        if (balanceConfig == null)
+        GameBalanceConfig config = GameConfigManager.GetActiveConfig(balanceConfig);
+
+        if (config == null)
         {
             Debug.LogError("GameBalanceConfig is not assigned.", this);
             return;
         }
 
         float boardOffset =
-            (balanceConfig.boardSize - 1) * squareSpacing / 2f;
+            (config.boardSize - 1) * squareSpacing / 2f;
 
         List<BoardSpace> spaces = new List<BoardSpace>();
 
-        for (int row = 0; row < balanceConfig.boardSize; row++)
+        for (int row = 0; row < config.boardSize; row++)
         {
-            for (int column = 0; column < balanceConfig.boardSize; column++)
+            for (int column = 0; column < config.boardSize; column++)
             {
                 float x = column * squareSpacing - boardOffset;
                 float z = row * squareSpacing - boardOffset;
@@ -67,12 +70,14 @@ public class BoardGenerator : MonoBehaviour
             }
         }
 
-        AssignBoostSpaces(spaces);
+        AssignBoostSpaces(spaces, config);
+        AdaptBoardBase(config);
+        AdaptCameraFraming(config);
     }
 
-    private void AssignBoostSpaces(List<BoardSpace> spaces)
+    private void AssignBoostSpaces(List<BoardSpace> spaces, GameBalanceConfig config)
     {
-        if (balanceConfig.boardSize < 3)
+        if (config.boardSize < 3)
         {
             Debug.LogError(
                 "Board must be at least 3x3 for a center boost."
@@ -81,8 +86,8 @@ public class BoardGenerator : MonoBehaviour
             return;
         }
 
-        int centerRow = balanceConfig.boardSize / 2;
-        int centerColumn = balanceConfig.boardSize / 2;
+        int centerRow = config.boardSize / 2;
+        int centerColumn = config.boardSize / 2;
 
         BoardSpace centerSpace = spaces.Find(space =>
             space.Row == centerRow &&
@@ -119,9 +124,9 @@ public class BoardGenerator : MonoBehaviour
             BoostType.Yellow
         };
 
-        int requiredSpaces = balanceConfig.boostsPerColor * boostTypes.Length;
+        int requiredSpaces = config.boostsPerColor * boostTypes.Length;
 
-        if (balanceConfig.boostsPerColor < 0 ||
+        if (config.boostsPerColor < 0 ||
             availableSpaces.Count < requiredSpaces)
         {
             Debug.LogError(
@@ -135,7 +140,7 @@ public class BoardGenerator : MonoBehaviour
 
         foreach (BoostType boostType in boostTypes)
         {
-            for (int i = 0; i < balanceConfig.boostsPerColor; i++)
+            for (int i = 0; i < config.boostsPerColor; i++)
             {
                 availableSpaces[index].SetBoost(boostType);
                 index++;
@@ -146,5 +151,60 @@ public class BoardGenerator : MonoBehaviour
             "Boost spaces generated. Neutral: 1, Colored: " +
             requiredSpaces
         );
+    }
+
+    private void AdaptBoardBase(GameBalanceConfig config)
+    {
+        if (boardBase == null)
+        {
+            GameObject boardBaseObject = GameObject.Find("BoardBase");
+            if (boardBaseObject != null)
+            {
+                boardBase = boardBaseObject.transform;
+            }
+        }
+
+        if (boardBase == null)
+        {
+            return;
+        }
+
+        // Preserve default 5x5 BoardBase dimensions (15 x 0.5 x 11) and scale margins consistently.
+        float boardGridSpan = (config.boardSize - 1) * squareSpacing;
+        float targetX = boardGridSpan + 7f;
+        float targetZ = boardGridSpan + 3f;
+
+        Vector3 currentScale = boardBase.localScale;
+        boardBase.localScale = new Vector3(targetX, currentScale.y, targetZ);
+    }
+
+    private void AdaptCameraFraming(GameBalanceConfig config)
+    {
+        Camera cam = Camera.main;
+        if (cam == null || cam.fieldOfView <= 0f || cam.aspect <= 0f)
+        {
+            return;
+        }
+
+        TileSpawner tileSpawner = FindFirstObjectByType<TileSpawner>();
+        float activeTileSpacing = tileSpawner != null ? tileSpawner.TileSpacing : 2.25f;
+
+        float boardExtentZ = ((config.boardSize - 1) * squareSpacing) / 2f;
+        float benchZ = boardExtentZ + TileSpawner.BenchBoardOffset;
+        float totalSpanZ = (benchZ * 2f) + 2.4f;
+
+        float boardSpanX = ((config.boardSize - 1) * squareSpacing) + 2f;
+        float baseSpanX = boardBase != null ? boardBase.localScale.x : ((config.boardSize - 1) * squareSpacing) + 7f;
+        float benchSpanX = ((config.tilesPerPlayer - 1) * activeTileSpacing) + 2.4f;
+        float totalSpanX = Mathf.Max(boardSpanX, Mathf.Max(baseSpanX, benchSpanX));
+
+        float halfFovVRad = cam.fieldOfView * 0.5f * Mathf.Deg2Rad;
+        float reqYZ = (totalSpanZ * 0.5f) / Mathf.Tan(halfFovVRad);
+
+        float halfFovHRad = Mathf.Atan(cam.aspect * Mathf.Tan(halfFovVRad));
+        float reqYX = (totalSpanX * 0.5f) / Mathf.Tan(halfFovHRad);
+
+        float targetY = Mathf.Max(20f, Mathf.Max(reqYZ, reqYX));
+        cam.transform.position = new Vector3(0f, targetY, 0f);
     }
 }

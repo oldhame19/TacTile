@@ -10,6 +10,7 @@ public class GameDriver : MonoBehaviour
     public static GameDriver Instance { get; private set; }
     public event Action<PlayerId?, int, int> OnGameOver;
     [SerializeField] private GameBalanceConfig balanceConfig;
+    [SerializeField] private AIController aiController;
 
     private GameState state;
 
@@ -18,17 +19,40 @@ public class GameDriver : MonoBehaviour
         get { return state; }
     }
 
-    private enum TileSide
+    public GameMode ActiveGameMode
     {
-        Top,
-        Right,
-        Bottom,
-        Left
+        get
+        {
+            GameBalanceConfig activeConfig = GameConfigManager.GetActiveConfig(balanceConfig);
+            return activeConfig != null ? activeConfig.gameMode : GameMode.LocalMultiplayer;
+        }
     }
+
+    public AIDifficulty ActiveAIDifficulty
+    {
+        get
+        {
+            GameBalanceConfig activeConfig = GameConfigManager.GetActiveConfig(balanceConfig);
+            return activeConfig != null ? activeConfig.aiDifficulty : AIDifficulty.Easy;
+        }
+    }
+
+    public bool IsAITurn =>
+        ActiveGameMode == GameMode.PlayerVsAI &&
+        state != null &&
+        !state.IsGameOver &&
+        state.CurrentPlayer == PlayerId.Player2;
+
+    public bool IsAIThinking => aiController != null && aiController.IsThinking;
 
     private void Awake()
     {
         Instance = this;
+
+        if (aiController == null)
+        {
+            aiController = GetComponent<AIController>();
+        }
     }
 
     private void Start()
@@ -38,6 +62,7 @@ public class GameDriver : MonoBehaviour
 
     private void InitializeGame()
     {
+        GameConfigManager.GetActiveConfig(balanceConfig);
         state = new GameState();
 
         BoardSpace[] spaces = FindObjectsOfType<BoardSpace>();
@@ -71,13 +96,49 @@ public class GameDriver : MonoBehaviour
 
         LogCurrentPhase();
         AdvanceAutomaticPhases();
+        TryTriggerAITurn();
     }
 
     public void TrySelectTile(TileView tile)
     {
-        if (state == null || state.IsGameOver || tile == null)
+        if (IsAITurn || IsAIThinking)
         {
             return;
+        }
+
+        ExecuteSelectTile(tile);
+    }
+
+    public void TryPlaceTile(BoardSpace space)
+    {
+        if (IsAITurn || IsAIThinking)
+        {
+            return;
+        }
+
+        ExecutePlaceTile(space);
+    }
+
+    public bool TryExecuteAIMove(TileView tile, BoardSpace space)
+    {
+        if (!IsAITurn || tile == null || space == null)
+        {
+            return false;
+        }
+
+        if (!ExecuteSelectTile(tile))
+        {
+            return false;
+        }
+
+        return ExecutePlaceTile(space);
+    }
+
+    private bool ExecuteSelectTile(TileView tile)
+    {
+        if (state == null || state.IsGameOver || tile == null)
+        {
+            return false;
         }
 
         // Allow the active player to change their selected tile before
@@ -98,7 +159,7 @@ public class GameDriver : MonoBehaviour
 
                 // Stay in PlaceTile; the next placement uses this tile.
                 LogCurrentPhase();
-                return;
+                return true;
             }
 
             Debug.Log(
@@ -106,7 +167,7 @@ public class GameDriver : MonoBehaviour
                 ". Only unplaced tiles belonging to " +
                 state.CurrentPlayer + " can be selected."
             );
-            return;
+            return false;
         }
 
         List<LegalAction> actions =
@@ -132,7 +193,7 @@ public class GameDriver : MonoBehaviour
                     LogCurrentPhase();
                 }
 
-                return;
+                return true;
             }
         }
 
@@ -141,13 +202,14 @@ public class GameDriver : MonoBehaviour
             ". Current player: " + state.CurrentPlayer +
             ". Current phase: " + state.CurrentPhase
         );
+        return false;
     }
 
-    public void TryPlaceTile(BoardSpace space)
+    private bool ExecutePlaceTile(BoardSpace space)
     {
         if (state == null || state.IsGameOver || space == null)
         {
-            return;
+            return false;
         }
 
         List<LegalAction> actions =
@@ -169,7 +231,18 @@ public class GameDriver : MonoBehaviour
                         "Placement failed: the space is occupied."
                     );
 
-                    return;
+                    return false;
+                }
+
+                if (space.TryGetBoostHighlightColor(
+                    placedTile,
+                    out Color highlightColor))
+                {
+                    placedTile.SetBoostHighlight(true, highlightColor);
+                }
+                else
+                {
+                    placedTile.SetBoostHighlight(false, Color.clear);
                 }
 
                 Debug.Log(
@@ -184,16 +257,17 @@ public class GameDriver : MonoBehaviour
                 if (state.IsGameOver)
                 {
                     HandleGameOver();
-                    return;
+                    return true;
                 }
 
                 if (TurnStateMachine.Advance(state))
                 {
                     LogCurrentPhase();
                     AdvanceAutomaticPhases();
+                    TryTriggerAITurn();
                 }
 
-                return;
+                return true;
             }
         }
 
@@ -202,6 +276,7 @@ public class GameDriver : MonoBehaviour
             space.Column + "]. Current phase: " +
             state.CurrentPhase
         );
+        return false;
     }
 
     private void ResolveCaptures(
@@ -213,39 +288,17 @@ public class GameDriver : MonoBehaviour
             return;
         }
 
-        // Rows increase toward positive Z in BoardGenerator.
-        // Columns increase toward positive X.
-        CheckAdjacentCapture(
-            placedTile,
-            placedSpace.Row + 1,
-            placedSpace.Column,
-            TileSide.Top,
-            TileSide.Bottom
-        );
-
-        CheckAdjacentCapture(
-            placedTile,
-            placedSpace.Row,
-            placedSpace.Column + 1,
-            TileSide.Right,
-            TileSide.Left
-        );
-
-        CheckAdjacentCapture(
-            placedTile,
-            placedSpace.Row - 1,
-            placedSpace.Column,
-            TileSide.Bottom,
-            TileSide.Top
-        );
-
-        CheckAdjacentCapture(
-            placedTile,
-            placedSpace.Row,
-            placedSpace.Column - 1,
-            TileSide.Left,
-            TileSide.Right
-        );
+        for (int i = 0; i < CombatRules.AdjacentDirections.Length; i++)
+        {
+            CombatRules.AdjacentDirection dir = CombatRules.AdjacentDirections[i];
+            CheckAdjacentCapture(
+                placedTile,
+                placedSpace.Row + dir.RowDelta,
+                placedSpace.Column + dir.ColumnDelta,
+                dir.AttackingSide,
+                dir.DefendingSide
+            );
+        }
     }
 
     private void CheckAdjacentCapture(
@@ -295,8 +348,7 @@ public class GameDriver : MonoBehaviour
             defendingSide + ": " + defendingStrength + ")"
         );
 
-        // Equal strength does not capture.
-        if (attackingStrength > defendingStrength)
+        if (CombatRules.DoesCapture(attackingStrength, defendingStrength))
         {
             PlayerId previousOwner = defendingTile.Owner;
 
@@ -360,32 +412,27 @@ public class GameDriver : MonoBehaviour
             return baseStrength;
         }
 
-        BoostType boost = currentSpace.Boost;
-
-        // The neutral center boost applies to every tick color.
-        if (boost == BoostType.Neutral)
+        GameBalanceConfig activeConfig = GameConfigManager.GetActiveConfig(balanceConfig);
+        if (activeConfig == null)
         {
-            return baseStrength + balanceConfig.neutralBoostBonus;
+            Debug.LogError("[GameDriver] GameBalanceConfig is not assigned.", this);
+            return baseStrength;
         }
 
-        // Colored boosts apply only to matching tile tick colors.
-        bool matchingColor =
-            (boost == BoostType.Red &&
-             generator.TileTickColor == TickColor.Red) ||
-
-            (boost == BoostType.LightBlue &&
-             generator.TileTickColor == TickColor.LightBlue) ||
-
-            (boost == BoostType.Yellow &&
-             generator.TileTickColor == TickColor.Yellow);
-
-        return matchingColor
-            ? baseStrength + balanceConfig.matchingColorBoostBonus
-            : baseStrength;
+        return CombatRules.GetEffectiveStrength(
+            baseStrength,
+            generator.TileTickColor,
+            currentSpace.IsBoostSpace,
+            currentSpace.Boost,
+            activeConfig.neutralBoostBonus,
+            activeConfig.matchingColorBoostBonus
+        );
     }
 
     private void HandleGameOver()
     {
+        aiController?.CancelTurn();
+
         PlayerId? winner = state.GetWinner(out int p1Score, out int p2Score);
 
         Debug.Log("========== GAME OVER ==========");
@@ -411,7 +458,39 @@ public class GameDriver : MonoBehaviour
 
     public void RestartMatch()
     {
+        aiController?.CancelTurn();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
+    }
+
+    private void OnDisable()
+    {
+        aiController?.CancelTurn();
+    }
+
+    private void TryTriggerAITurn()
+    {
+        if (!IsAITurn || state.CurrentPhase != TurnPhase.SelectTile)
+        {
+            return;
+        }
+
+        if (aiController == null)
+        {
+            aiController = GetComponent<AIController>();
+            if (aiController == null)
+            {
+                aiController = FindFirstObjectByType<AIController>();
+            }
+        }
+
+        if (aiController == null)
+        {
+            Debug.LogError("[GameDriver] PlayerVsAI mode is active, but no AIController was found in the scene.", this);
+            return;
+        }
+
+        GameBalanceConfig activeConfig = GameConfigManager.GetActiveConfig(balanceConfig);
+        aiController.BeginTurn(this, state, activeConfig);
     }
 
     private void AdvanceAutomaticPhases()
